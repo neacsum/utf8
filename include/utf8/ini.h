@@ -83,14 +83,8 @@ public:
   /// Return \b true if profile contains a non empty section with the given name
   bool HasSection (const std::string& section);
 
-  /// Retrieve names of all keys in a section.
-  int GetKeys (char *buffer, size_t sz, const std::string& section);
-
-  /// Retrieve names of all keys in a section.
+  /// Retrieve the names of all keys in a section.
   size_t GetKeys (std::deque<std::string>& keys, const std::string& section);
-
-  /// Return the names of all sections in the INI file.
-  size_t GetSections (char *sects, size_t sz);
 
   /// Return the names of all sections in the INI file.
   size_t GetSections (std::deque<std::string>& sections);
