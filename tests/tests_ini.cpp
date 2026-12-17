@@ -323,7 +323,7 @@ SUITE (IniTests)
   // Write 2 sections in and verify that GetSections retrieves them.
   TEST (GetSections)
   {
-    char sections[80];
+    std::deque<std::string> sections;
     utf8::remove ("test.ini");
     this_thread::sleep_for (200ms);
     utf8::IniFile test ("test.ini");
@@ -332,46 +332,9 @@ SUITE (IniTests)
     test.PutString ("key0", "value10", "section1");
     test.PutString ("key1", "value11", "section1");
 
-    test.GetSections (sections, sizeof (sections));
-    CHECK_EQUAL ("section0", sections);
-    CHECK_EQUAL ("section1", sections + strlen ("section0") + 1);
-    utf8::remove ("test.ini");
-  }
-
-  TEST (GetSections_SmallBuffer)
-  {
-    char sections[20];
-    utf8::remove ("test.ini");
-    this_thread::sleep_for (200ms);
-    utf8::IniFile test ("test.ini");
-    test.PutString ("key0", "value00", "Asection12345678901234567890");
-    test.PutString ("key1", "value01", "Bsection12345678901234567890");
-
-    size_t ret = test.GetSections (sections, sizeof (sections));
-    CHECK_EQUAL ("Asection1234567890", sections);
-    CHECK_EQUAL (2, ret); //returns all sections not only the ones copied
-    utf8::remove ("test.ini");
-  }
-
-  TEST (GetKeys)
-  {
-    char buffer[256];
-    utf8::remove ("test.ini");
-    this_thread::sleep_for (200ms);
-    utf8::IniFile test ("test.ini");
-    test.PutString ("key0", "value00", "section0");
-    test.PutString ("key1", "value01", "section0");
-    test.PutString ("key2", "value02", "section0");
-    int i = test.GetKeys (buffer, sizeof (buffer), "section0");
-    CHECK_EQUAL (3, i);
-    char *p = buffer;
-    CHECK_EQUAL ("key0", p);
-    p += strlen (p) + 1;
-    CHECK_EQUAL ("key1", p);
-    p += strlen (p) + 1;
-    CHECK_EQUAL ("key2", p);
-    p += strlen (p) + 1;
-    CHECK_EQUAL ("", p);
+    test.GetSections (sections);
+    CHECK_EQUAL ("section0", sections[0]);
+    CHECK_EQUAL ("section1", sections[1]);
     utf8::remove ("test.ini");
   }
 
@@ -390,24 +353,6 @@ SUITE (IniTests)
     CHECK_EQUAL ("key0", keys[0]);
     CHECK_EQUAL ("key1", keys[1]);
     CHECK_EQUAL ("key2", keys[2]);
-    utf8::remove ("test.ini");
-  }
-
-  TEST (GetKeys_SmallBuffer)
-  {
-    char buffer[20];
-    utf8::remove ("test.ini");
-    this_thread::sleep_for (200ms);
-    utf8::IniFile test ("test.ini");
-    test.PutString ("key0", "value00", "section0");
-    test.PutString ("key1", "value01", "section0");
-    test.PutString ("key2_01234567890123456789", "value02", "section0");
-    int i = test.GetKeys (buffer, sizeof (buffer), "section0");
-    CHECK_EQUAL (3, i);
-    char *p = buffer;
-    CHECK_EQUAL ("key0", p);
-    p += strlen (p) + 1;
-    CHECK_EQUAL ("key1", p);
     utf8::remove ("test.ini");
   }
 

@@ -58,7 +58,7 @@ namespace utf8 {
 
 static int enum_keys (FILE* fp, const char *section, std::function<void (const char*)> fun);
 static int enum_sections (FILE* fp, std::function<void (const char*)> fun);
-static bool findsection (const char *section, FILE *rf, FILE *wf, char *buffer, size_t bsize);
+static bool findsection (const char *section, FILE *rf, FILE *wf);
 static bool putkey (const char *key, const char *value, const char *section, const char *filename);
 static bool getkey (FILE* fp, const char* section, const char* key, char* buffer, size_t BufferSize);
 static void writesection (const char* Section, FILE *fp);
@@ -85,7 +85,8 @@ static bool same_file (const std::string& f1, const std::string& f2);
 template <class T> static T* skipleading (T* str)
 {
   assert (str);
-  while (*str > 0 && *str <= ' ')
+  unsigned char c;
+  while ( (c = *str) > 0 && c <= ' ')
     str++;
   return str;
 }
@@ -552,7 +553,7 @@ bool IniFile::CopySection (const IniFile& from_file, const std::string& from_sec
     return false;
 
   //locate [from section]
-  if (!findsection (from_sect.c_str (), f_from, NULL, buffer, sizeof (buffer)))
+  if (!findsection (from_sect.c_str (), f_from, NULL))
   {
     fclose (f_from);   // from_sect not found
     return true;
@@ -586,7 +587,7 @@ bool IniFile::CopySection (const IniFile& from_file, const std::string& from_sec
       return false;
     }
     //copy everything up to destination section
-    findsection (dest_sect.c_str (), f_to, f_out, buffer, sizeof (buffer));
+    findsection (dest_sect.c_str (), f_to, f_out);
   }
   writesection (dest_sect.c_str (), f_out);
 
@@ -627,10 +628,14 @@ bool IniFile::CopySection (const IniFile& from_file, const std::string& from_sec
 */
 bool IniFile::HasSection (const std::string& section)
 {
-  char buffer[256];  //Doesn't matter if buffer is small. We want to check only
-              //if there are any entries
+  FILE* fp;
 
-  return GetKeys (buffer, sizeof(buffer), section) != 0;
+  if (!(fp = openread (filename)))
+    return 0;
+
+  auto ret = findsection (skipleading (section.c_str ()), fp, NULL);
+  fclose (fp);
+  return ret;
 }
 
 /*!
@@ -652,42 +657,7 @@ bool IniFile::DeleteSection (const std::string& section)
 }
 
 /*!
-  Key names are returned as null-terminated strings followed by one final null.
-
-  \param keys     buffer for returned keys
-  \param sz       size of buffer
-  \param section  section name
-  \return number of keys in section
-*/
-int IniFile::GetKeys (char *keys, size_t sz, const std::string& section)
-{
-  FILE* fp;
-
-  if (keys == 0 || sz == 0)
-    return 0;
-
-  if (!(fp = openread(filename)))
-    return 0;
-
-  int cnt = 0;
-  sz -= 2;   //leave space for terminating NULL
-
-  auto f = [&keys, &sz] (const char *k)
-    {
-      size_t l = min (strlen(k), sz);
-      strncpy (keys, k, sz);
-      keys += l;
-      *keys++ = 0;
-      sz -= l + 1;
-    };
-  cnt = enum_keys (fp, section.c_str (), f);
-  *keys++ = 0; // append one final null
-  fclose (fp);
-  return cnt;
-}
-
-/*!
-  Key names are returned as a deque array.
+  Key names are returned as a std::deque array of strings
 
   \param keys     container for returned keys
   \param section  section name
@@ -771,51 +741,6 @@ bool IniFile::PutString (const std::string& key, const std::string& value, const
 }
 
 /*!
-  Section names are returned as null-terminated strings followed by one
-  final null.
-
-  \param sects    buffer for returned keys
-  \param sz       size of buffer
-  \return         number of sections found
-  \pre sects !=NULL
-
-  The number of sections returned is the total number of sections in the INI
-  file even if the buffer is too small to hold sections' names.
-*/
-
-size_t IniFile::GetSections (char *sects, size_t sz)
-{
-  assert (sects);
-  assert (sz);
-
-  FILE *fp = openread (filename);
-  int cnt = 0;
-
-  auto f = [&sects, &sz](const char *s)
-  {
-    if (sz)
-    {
-      size_t l = min (strlen (s)+1, sz-1);
-      strncpy (sects, s, sz);
-      sects += l;
-      *sects = 0;
-      sz -= l;
-    }
-  };
-
-  sz--; //leave space for final null
-  if (fp)
-  {
-    cnt = enum_sections (fp, f);
-    fclose (fp);
-  }
-  else
-    *sects++ = 0;
-  *sects = 0; //terminating null
-  return cnt;
-}
-
-/*!
   Section names are returned as a deque of strings
 
   \param sects    deque of sections
@@ -825,12 +750,11 @@ size_t IniFile::GetSections (std::deque<std::string>& sects)
 {
   FILE *fp = openread (filename);
   int cnt = 0;
-  auto f = [&sects](const char *s) {sects.push_back (s); };
 
   sects.clear ();
   if (fp)
   {
-    cnt = enum_sections (fp, f);
+    cnt = enum_sections (fp, [&sects](const char* s) {sects.push_back (s); });
     fclose (fp);
   }
   return cnt;
@@ -862,7 +786,7 @@ static int enum_keys (FILE* fp, const char *section, std::function<void(const ch
   char buffer[INI_BUFFERSIZE];
   int cnt = 0;
   section = skipleading (section);
-  if (!findsection (section, fp, NULL, buffer, sizeof(buffer)))
+  if (!findsection (section, fp, NULL))
     return 0;
 
   //Start enumerating keys
@@ -873,7 +797,7 @@ static int enum_keys (FILE* fp, const char *section, std::function<void(const ch
     if (*sp == ';' || !(ep=strchr (sp, '='))) //ignore comment or malformed lines
       continue;
     *ep = 0;
-    *skiptrailing (sp) = 0;
+    trimtrailing (sp);
     fun (sp);
     cnt++;
   }
@@ -885,8 +809,6 @@ static int enum_keys (FILE* fp, const char *section, std::function<void(const ch
   \param section section to find
   \param rf input file handle
   \param wf output file handle
-  \param buffer line reading buffer
-  \param bsize size of line reading buffer
   \return true if section was found
 
   If wf is not NULL all lines read while going through the input file
@@ -894,8 +816,9 @@ static int enum_keys (FILE* fp, const char *section, std::function<void(const ch
 
   The section line itself (if found) is not written to the output file.
 */
-static bool findsection (const char *section, FILE *rf, FILE *wf, char *buffer, size_t bsize)
+static bool findsection (const char *section, FILE *rf, FILE *wf)
 {
+  char buffer[INI_BUFFERSIZE]; //line reading buffer
   const char *sp;
   size_t len;
 
@@ -907,7 +830,7 @@ static bool findsection (const char *section, FILE *rf, FILE *wf, char *buffer, 
 
   while (true)
   {
-    if (!fgets (buffer, (int)bsize, rf))
+    if (!fgets (buffer, INI_BUFFERSIZE, rf))
       return false;
     sp = skipleading (buffer);
     if (*sp == '[' && strchr(buffer, ']'))
@@ -983,18 +906,11 @@ static bool putkey (const char *key, const char *value, const char *section, con
 
   /* Move through the file one line at a time until a section is matched
      or until EOF. Copy to output file as it is read. */
-  if (findsection (section, rfp, wfp, buffer, sizeof(buffer)))
+  if (findsection (section, rfp, wfp))
   {
     if (key)
     {
-      // make sure section line is terminated with '\n'
-      char *ep = buffer + strlen (buffer) - 1;
-      if (*ep != '\n')
-      {
-        *ep++ = '\n';
-        *ep = 0;
-      }
-      fputs (buffer, wfp); //write section line
+      writesection (section, wfp); //write section line
 
       //start searching for key
       key = skipleading (key);
@@ -1052,7 +968,7 @@ static bool putkey (const char *key, const char *value, const char *section, con
 static bool getkey(FILE *fp, const char *section, const char *key, char *val, size_t size)
 {
   const char *sp;
-  char *vs, *ve;  //value start /end pointers
+  char *vs;  //value start pointer
   size_t len;
   char buffer[INI_BUFFERSIZE];
   assert (fp);
@@ -1060,7 +976,7 @@ static bool getkey(FILE *fp, const char *section, const char *key, char *val, si
   assert (key);
 
   // Move through file 1 line at a time until the section is matched or EOF.
-  if (!findsection (section, fp, NULL, buffer, sizeof(buffer)))
+  if (!findsection (section, fp, NULL))
     return false;
 
   /* Now that the section has been found, find the entry.
@@ -1080,8 +996,7 @@ static bool getkey(FILE *fp, const char *section, const char *key, char *val, si
   // Copy up to 'size' chars to buffer
   assert (vs != NULL);
   vs = skipleading(vs + 1);
-  ve = skiptrailing (vs);
-  *ve = 0;
+  trimtrailing (vs);
   strncpy (val, vs, size-1);
   val[size - 1] = 0;
   return true;
