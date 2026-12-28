@@ -202,6 +202,9 @@
     <None Include="$(SolutionDir)tools/doxygen\mainpage.md" />
     <None Include="$(SolutionDir)README.md" />
   </ItemGroup>
+  <ItemGroup>
+    <Text Include="..\data\UnicodeData.txt" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

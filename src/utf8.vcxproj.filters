@@ -46,4 +46,7 @@
     <None Include="$(SolutionDir)tools/doxygen\mainpage.md" />
     <None Include="$(SolutionDir)README.md" />
   </ItemGroup>
+  <ItemGroup>
+    <Text Include="..\data\UnicodeData.txt" />
+  </ItemGroup>
 </Project>
