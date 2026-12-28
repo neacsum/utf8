@@ -21,7 +21,7 @@ jobs:
         uses: neacsum/configurator@v0.0.11
         with:
           name: doxygen.exe
-          url: https://github.com/doxygen/doxygen/releases/download/Release_1_9_8/doxygen-1.9.8.windows.x64.bin.zip
+          url:  https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.windows.x64.bin.zip
           pathInArchive: doxygen.exe
 
       - name: Generate Doxygen documentation
@@ -33,4 +33,4 @@ jobs:
           path: docs
 
       - name: Deploy pages
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
